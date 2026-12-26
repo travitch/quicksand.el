@@ -28,12 +28,13 @@
 ;; For instance, with a profile that sees nothing but the system's
 ;; libraries, the program and the one archive:
 ;;
-;;   (quicksand-define-profile 'unzip
+;;   (quicksand-define-profile 'my-package-unzip
 ;;     :base 'minimal
 ;;     :read '(libraries)
 ;;     :environment '("LANG=C.UTF-8"))
 ;;
-;;   (quicksand-run 'unzip (list "/usr/bin/unzip" "-p" archive "README")
+;;   (quicksand-run 'my-package-unzip
+;;                  (list "/usr/bin/unzip" "-p" archive "README")
 ;;                  (lambda (status output _errors)
 ;;                    (when (eql status 0) (message "%s" output)))
 ;;                  :read (list archive))

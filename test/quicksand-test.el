@@ -55,6 +55,34 @@ In BODY, `warnings' are those shown, last first."
       (setq quicksand-profiles nil)
       (should (equal (get 'child :read) '(system "/a"))))))
 
+(ert-deftest quicksand-test-redefinition ()
+  "There is a warning if another file replaces a profile."
+  (let ((dir (make-temp-file "quicksand-define" t))
+        (quicksand--definers nil))
+    (unwind-protect
+        (quicksand-test--with nil
+          (cl-flet ((define (file base)
+                      (let ((file (expand-file-name file dir)))
+                        (make-directory (file-name-directory file) t)
+                        (with-temp-file file
+                          (insert ";;; -*- lexical-binding: t; -*-\n"
+                                  (format "(quicksand-define-profile 'p :base '%s)"
+                                          base)))
+                        (load file nil t t))))
+            (define "a-1/a.el" 'minimal)
+            ;; The same file, edited or upgraded, and the same definition.
+            (define "a-1/a.el" 'general)
+            (define "a-2/a.el" 'minimal)
+            (define "b.el" 'minimal)
+            (should-not warnings)
+            (define "c.el" 'general)
+            (should (= 1 (length warnings)))
+            (should (string-search "`p', defined by b, is replaced by that of c"
+                                   (car warnings)))
+            ;; The last one still counts.
+            (should (eq 'general (plist-get (quicksand-profile 'p) :base)))))
+      (delete-directory dir t))))
+
 (ert-deftest quicksand-test-errors ()
   "Mistakes in profiles are errors, rather than less confinement."
   (dolist (properties '((:bsae general) (:base typo) (:read (system))

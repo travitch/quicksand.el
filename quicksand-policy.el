@@ -102,6 +102,9 @@ See :home in `quicksand-define-profile'."
 (defvar quicksand--defined nil
   "Alist of the profiles defined by `quicksand-define-profile'.")
 
+(defvar quicksand--definers nil
+  "Alist of profiles and the files defining them, by base name.")
+
 (defcustom quicksand-profiles nil
   "Changes to sandbox profiles, and more profiles: an alist (NAME . PLIST).
 If there is a profile NAME, the properties in PLIST change it, in the
@@ -116,7 +119,14 @@ by the profile `my-tool' debug processes and read a directory:
   :risky t)
 
 (defun quicksand-define-profile (name &rest properties)
-  "Define the sandbox profile NAME, a symbol, with PROPERTIES:
+  "Define the sandbox profile NAME, a symbol, with PROPERTIES.
+Names are global: packages should start those of their profiles with
+their own name, like those of functions, as in `my-package-unzip'.
+The same goes for the names of :home.  Defining a profile again replaces
+it, with a warning if another file defined it differently; to change a
+profile of something else, use `quicksand-profiles'.
+
+The properties are:
 
 :inherit PROFILE -- Start from the properties of PROFILE.
 :base BASE -- `minimal', for programs that only compute, or `general',
@@ -187,6 +197,21 @@ Besides file names, PATHS can have:
 
 For :write, `project' and `option' create missing directories."
   (declare (indent 1))
+  (let ((file (macroexp-file-name))
+        (old (assq name quicksand--defined)))
+    (when file
+      ;; Not the directory or extension: these change when a package is
+      ;; upgraded or compiled.
+      (setq file (file-name-base (string-remove-suffix ".gz" file)))
+      (let ((definer (alist-get name quicksand--definers)))
+        (when (and old definer
+                   (not (equal file definer))
+                   (not (equal (cdr old) properties)))
+          (display-warning
+           'quicksand
+           (format "Sandbox profile `%s', defined by %s, is replaced by that of %s.  Packages should start the names of profiles with their own; to change a profile, use `quicksand-profiles'."
+                   name definer file))))
+      (setf (alist-get name quicksand--definers) file)))
   (setf (alist-get name quicksand--defined) properties))
 
 (defun quicksand--merge (base properties &optional allowed)

@@ -13,12 +13,16 @@ files it can read and write, how it can use the network, its environment,
 and its capabilities (subprocesses, JIT, debugging, nested sandboxes).
 
 #+begin_src emacs-lisp
-(quicksand-define-profile 'unzip
+(quicksand-define-profile 'my-package-unzip
   :base 'minimal                 ; only computes; `general' for others
   :read '(libraries)             ; the system's libraries
   :environment '("LANG=C.UTF-8")
   :memory (* 512 1024 1024))
 #+end_src
+
+Names of profiles are global, and so are those of private home directories
+(~:home~): packages should start them with their own name, as above.
+There is a warning if a file replaces a profile that another defined.
 
 See ~quicksand-define-profile~ for all properties.  Users can change
 profiles, and add their own, in ~quicksand-profiles~.  =M-x
@@ -30,17 +34,17 @@ an error with ~:strict t~.
 
 #+begin_src emacs-lisp
 ;; Once, asynchronously, with output bounded in size and time:
-(quicksand-run 'unzip (list "/usr/bin/unzip" "-p" archive "README")
+(quicksand-run 'my-package-unzip (list "/usr/bin/unzip" "-p" archive "README")
                (lambda (status output errors) ...)
                :read (list archive))
 
 ;; Or synchronously:
-(quicksand-run-sync 'unzip (list "/usr/bin/unzip" "-l" archive)
+(quicksand-run-sync 'my-package-unzip (list "/usr/bin/unzip" "-l" archive)
                     :read (list archive))
 
 ;; For processes started by other means:
 (pcase-let ((`(,command . ,process-environment)
-             (quicksand-wrap 'my-server '("server" "--stdio")
+             (quicksand-wrap 'my-package-server '("server" "--stdio")
                              :project "~/src/project/")))
   (make-process :command command ...))
 ;; or `quicksand-command', which sets the environment in the command.
