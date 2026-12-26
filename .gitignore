@@ -1,0 +1,8 @@
+*.elc
+*-autoloads.el
+*-pkg.el
+/.eask/
+/dist/
+*~
+\#*\#
+.\#*

@@ -1,0 +1,91 @@
+#+TITLE: quicksand.el
+
+Run programs, and Emacs Lisp, confined by the sandboxes of the operating
+system: bubblewrap with seccomp filters on Linux, ~sandbox-exec~ on macOS.
+
+* Profiles
+
+A profile says what a program may do, not how that is enforced: which
+files it can read and write, how it can use the network, its environment,
+and its capabilities (subprocesses, JIT, debugging, nested sandboxes).
+
+#+begin_src emacs-lisp
+(quicksand-define-profile 'unzip
+  :base 'minimal                 ; only computes; `general' for others
+  :read '(libraries)             ; the system's libraries
+  :environment '("LANG=C.UTF-8")
+  :memory (* 512 1024 1024))
+#+end_src
+
+See ~quicksand-define-profile~ for all properties.  Users can change
+profiles, and add their own, in ~quicksand-profiles~.  =M-x
+quicksand-describe-profile= shows what a profile allows and how the current
+backend enforces it; restrictions that are not enforced give a warning, or
+an error with ~:strict t~.
+
+* Programs
+
+#+begin_src emacs-lisp
+;; Once, asynchronously, with output bounded in size and time:
+(quicksand-run 'unzip (list "/usr/bin/unzip" "-p" archive "README")
+               (lambda (status output errors) ...)
+               :read (list archive))
+
+;; Or synchronously:
+(quicksand-run-sync 'unzip (list "/usr/bin/unzip" "-l" archive)
+                    :read (list archive))
+
+;; For processes started by other means:
+(pcase-let ((`(,command . ,process-environment)
+             (quicksand-wrap 'my-server '("server" "--stdio")
+                             :project "~/src/project/")))
+  (make-process :command command ...))
+;; or `quicksand-command', which sets the environment in the command.
+#+end_src
+
+* Emacs Lisp
+
+A worker calls functions in a batch Emacs confined by the profile ~emacs~
+(no network, no files to write, no subprocesses; only Emacs's installation
+and the system's libraries).  Arguments and values are JSON, so that
+nothing the process answers can carry code.
+
+#+begin_src emacs-lisp
+(defvar my-parser
+  (quicksand-make-worker
+   :name "html"
+   :load '("my-parser-worker")   ; defines `my-parser-worker-parse'
+   :functions '(("parse" . my-parser-worker-parse))))
+
+(quicksand-call my-parser "parse" html
+                (lambda (status value) ...)) ; `ok' or `error'
+
+(quicksand-call-sync my-parser "parse" html)
+#+end_src
+
+The process is started when needed, reused for a few calls, and stopped
+when idle.  Values come back as ~json-parse-string~ gives them, and must be
+checked.
+
+* Files
+
+- =quicksand.el= :: ~quicksand-wrap~, ~quicksand-command~, checking and
+  describing what backends enforce.
+- =quicksand-policy.el= :: Profiles, paths, environments, home directories,
+  and the registry of backends.
+- =quicksand-bwrap.el= :: The bubblewrap backend.
+- =quicksand-seccomp.el= :: A compiler of seccomp BPF filters, from groups
+  of system calls, for bubblewrap.
+- =quicksand-seatbelt.el= :: The ~sandbox-exec~ backend.
+- =quicksand-run.el= :: ~quicksand-run~.
+- =quicksand-elisp.el=, =quicksand-worker.el= :: Workers, and the program
+  of their processes.
+
+* Development
+
+#+begin_src sh
+make deps   # package-lint
+make all    # compile, lint, test
+#+end_src
+
+Tests that confine programs are skipped if no sandbox works on the machine.
