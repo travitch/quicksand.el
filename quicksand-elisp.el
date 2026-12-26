@@ -57,7 +57,9 @@
                           :memory (* 2 1024 1024 1024)
                           ;; Not enforced on macOS.  Without files to write, processes and the
                           ;; network, there is little to gain from them.
-                          :accept '(hidden-files jit memory))
+                          :accept '(hidden-files jit memory)
+                          ;; Emacs for Windows loads user32.dll.
+                          :mxc '(:ui t))
 
 (defcustom quicksand-elisp-timeout 10
   "Seconds after which a worker is killed if it has not answered.

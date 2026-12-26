@@ -35,7 +35,9 @@
 ;; such as creating processes.  A backend, chosen by `quicksand-backend',
 ;; translates this: to options of bubblewrap and a filter of system
 ;; calls (quicksand-bwrap.el, quicksand-seccomp.el) on Linux, or to rules
-;; for sandbox-exec (quicksand-seatbelt.el) on macOS.
+;; for sandbox-exec (quicksand-seatbelt.el) on macOS.  There is a
+;; prototype for Windows (quicksand-mxc.el), not yet supported, which
+;; must be chosen explicitly.
 ;;
 ;; Backends differ in what they can do; `quicksand--support' knows how
 ;; each fares with every setting.  A program does not start if a
@@ -65,6 +67,7 @@
 (require 'quicksand-policy)
 (require 'quicksand-bwrap)
 (require 'quicksand-seatbelt)
+(require 'quicksand-mxc)
 
 ;;;; What backends can do
 

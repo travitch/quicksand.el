@@ -3,6 +3,9 @@
 Run programs, and Emacs Lisp, confined by the sandboxes of the operating
 system: bubblewrap with seccomp filters on Linux, ~sandbox-exec~ on macOS.
 
+Windows is not supported yet: programs run there unconfined, with a warning.
+There is a prototype of a backend for it, see [[#windows][below]].
+
 * Profiles
 
 A profile says what a program may do, not how that is enforced: which
@@ -67,6 +70,25 @@ The process is started when needed, reused for a few calls, and stopped
 when idle.  Values come back as ~json-parse-string~ gives them, and must be
 checked.
 
+* Windows (prototype)
+:PROPERTIES:
+:CUSTOM_ID: windows
+:END:
+
+=quicksand-mxc.el= is a prototype of a backend built on [[https://github.com/microsoft/mxc][Microsoft Execution
+Containers]] (MXC).  *It is not yet supported*: it has not been run on
+Windows, so do not rely on it to confine anything.  It is never chosen
+automatically.  To try it, on a [[https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md][version of Windows 11 that MXC supports]] and
+with =wxc-exec.exe= in ~exec-path~:
+
+#+begin_src emacs-lisp
+(setq quicksand-backend 'mxc)
+#+end_src
+
+MXC does not enforce all that profiles say; =M-x quicksand-describe-profile=
+shows what.  Its release builds send [[https://github.com/microsoft/mxc/blob/main/docs/telemetry.md][diagnostic data]] about each run to
+Microsoft, which quicksand cannot turn off.
+
 * Files
 
 - =quicksand.el= :: ~quicksand-wrap~, ~quicksand-command~, checking and
@@ -77,6 +99,7 @@ checked.
 - =quicksand-seccomp.el= :: A compiler of seccomp BPF filters, from groups
   of system calls, for bubblewrap.
 - =quicksand-seatbelt.el= :: The ~sandbox-exec~ backend.
+- =quicksand-mxc.el= :: The prototype for Windows.
 - =quicksand-run.el= :: ~quicksand-run~.
 - =quicksand-elisp.el=, =quicksand-worker.el= :: Workers, and the program
   of their processes.

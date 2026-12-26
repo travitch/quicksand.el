@@ -41,10 +41,14 @@
 name (macOS); if the program is missing, the process does not start.  `none'
 runs it unconfined.  `auto' is `bwrap' on GNU/Linux, `sandbox-exec'
 on macOS, and on Windows `none', with a warning; on other systems
-processes do not start, and `none' must be chosen explicitly."
+processes do not start, and `none' must be chosen explicitly.
+
+`mxc' uses Microsoft Execution Containers (Windows).  It is a prototype,
+not yet supported, and never chosen by `auto'."
   :type '(choice (const :tag "By operating system" auto)
                  (const :tag "bubblewrap" bwrap)
                  (const :tag "sandbox-exec" sandbox-exec)
+                 (const :tag "MXC (Windows; prototype, not yet supported)" mxc)
                  (const :tag "No sandbox" none)
                  (symbol :tag "Another backend"))
   :risky t)
@@ -67,7 +71,8 @@ See :home in `quicksand-define-profile'."
 
 (defconst quicksand--properties
   '(:inherit :base :capabilities :network :project :read :write :home :tmp
-             :environment :memory :strict :accept :bwrap :seatbelt)
+             :environment :memory :strict :accept :bwrap :seatbelt
+             :mxc)
   "The properties of profiles.")
 
 (defconst quicksand--accumulated
@@ -78,7 +83,8 @@ See :home in `quicksand-define-profile'."
 
 (defconst quicksand--nested
   '((:bwrap :system-calls :allow :options)
-    (:seatbelt :rules))
+    (:seatbelt :rules)
+    (:mxc :ui))
   "The properties that are plists, with the properties in those.")
 
 (defconst quicksand-capabilities
@@ -89,7 +95,7 @@ See :home in `quicksand-define-profile'."
   "What :capabilities in profiles can have: (NAME DESCRIPTION).")
 
 (defconst quicksand--limits
-  '(hidden-files network subprocesses jit debug nested-sandbox memory
+  '(hidden-files read-only-files network subprocesses jit debug nested-sandbox memory
                  system-calls)
   "What :accept in profiles can have.")
 
@@ -158,6 +164,9 @@ The following are for what the above cannot express:
   :allow, a list of system calls to allow, as groups in
   `quicksand-seccomp-groups' or rules; and :options, a list of strings.
 :seatbelt PLIST -- For sandbox-exec: :rules, a list of strings.
+:mxc PLIST -- For MXC, a prototype: :ui, whether the program can use the
+  user interface of Windows.  Those that load user32.dll need it to
+  start, even if they show nothing.
 
 Properties with lists of things add to those inherited; others replace
 them.

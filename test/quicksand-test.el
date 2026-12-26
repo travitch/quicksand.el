@@ -763,5 +763,114 @@ They run in DIRECTORY, which they can write.  Each is \"yes\" or \"no\"."
               (should (member line lines)))
             (should-not (string-search "SECRET" (buffer-string)))))))))
 
+(ert-deftest quicksand-test-mxc-quote ()
+  "Arguments are quoted by the rules of CommandLineToArgvW."
+  (pcase-dolist (`(,argument ,quoted)
+                 '(("a" "a") ("" "\"\"") ("a b" "\"a b\"")
+                   ("c:\\a\\" "c:\\a\\") ("c:\\a b\\" "\"c:\\a b\\\\\"")
+                   ("a\"b" "\"a\\\"b\"") ("a\\\"b" "\"a\\\\\\\"b\"")
+                   ("a\\b c" "\"a\\b c\"") ("%A%&b" "%A%&b")))
+    (should (equal quoted (quicksand--mxc-quote argument)))))
+
+(ert-deftest quicksand-test-mxc-network ()
+  "MXC allows no more of the network than the profile."
+  (pcase-dolist (`(,access . ,expected)
+                 '((nil "deny" "deny" "deny") (loopback "deny" "deny" "deny")
+                   (outbound "allow" "deny" "deny")
+                   (full "allow" "allow" "allow")))
+    (let-alist (quicksand--mxc-network access)
+      (should (equal expected (list .egress.default .ingress.default
+                                    .ingress.hostLoopback)))))
+  (should-error (quicksand--mxc-network 'relay)))
+
+(ert-deftest quicksand-test-mxc-default ()
+  "The prototype for Windows is not chosen automatically."
+  (let ((quicksand-backend 'auto)
+        (quicksand--warned t))
+    (dolist (system-type '(gnu/linux darwin windows-nt cygwin))
+      (should-not (eq 'mxc (quicksand-current-backend))))))
+
+(ert-deftest quicksand-test-mxc-support ()
+  "What MXC does not enforce is said."
+  (quicksand-test--with
+      '((plain :base general)
+        (strict :inherit plain :strict t)
+        (relay :inherit plain :network relay)
+        (reader :inherit plain :project read)
+        (writer :inherit plain :project write))
+    (cl-flet ((check (name)
+                (quicksand--check-support name (quicksand-profile name) 'mxc)))
+      (check 'plain)
+      (should (string-search "subprocesses (MXC cannot" (car warnings)))
+      (should-not (string-search "read-only-files" (car warnings)))
+      (check 'reader)
+      (should-not (string-search "read-only-files" (car warnings)))
+      (check 'writer)
+      (should (string-search "read-only-files" (car warnings)))
+      (should-error (check 'strict))
+      (should-error (check 'relay)))))
+
+(ert-deftest quicksand-test-mxc-command ()
+  "MXC gets a request with what the profile says, and nothing else."
+  (let* ((dir (file-truename (make-temp-file "quicksand-mxc" t)))
+         (project (expand-file-name "project" dir))
+         (exec-path (list dir))
+         (exec-suffixes '(""))
+         (quicksand-home-directory (expand-file-name "homes" dir))
+         (quicksand-backend 'mxc)
+         (quicksand--mxc-warned nil)
+         (process-environment
+          (append '("SYSTEMROOT=C:\\Windows" "LOCALAPPDATA=C:\\L" "KEEP=k"
+                    "QUICKSAND_SECRET=x")
+                  process-environment)))
+    (unwind-protect
+        (quicksand-test--with
+            `((tool :base general :project write :home "h" :tmp t
+                    :read (,dir "/does/not/exist") :environment ("KEEP")))
+          (make-directory (expand-file-name ".git" project) t)
+          (dolist (name '("wxc-exec" "tool" "tool.cmd"))
+            (with-temp-file (expand-file-name name dir))
+            (set-file-modes (expand-file-name name dir) #o700))
+          (cl-flet ((native (file)
+                      (string-replace "/" "\\" (expand-file-name file dir))))
+            (pcase-let ((`((,program ,option ,file) . ,environment)
+                         (quicksand-wrap 'tool '("tool" "a b")
+                                         :project project)))
+              (should (equal program (expand-file-name "wxc-exec" dir)))
+              (should (equal option "--config"))
+              ;; So that `quicksand-command' does not need the program env.
+              (should (eq environment process-environment))
+              (should (= #o600 (file-modes file)))
+              (should (cl-some (lambda (message)
+                                 (string-search "not yet supported" message))
+                               warnings))
+              (let-alist (with-temp-buffer
+                           (insert-file-contents file)
+                           (json-parse-buffer :object-type 'alist
+                                              :array-type 'list
+                                              :false-object nil))
+                (should (equal .version "1.0.0"))
+                (should (equal .containment "processcontainer"))
+                (should (equal .process.commandLine
+                               (concat (native "tool") " \"a b\"")))
+                (should (equal .process.cwd (native "project")))
+                (should-not .process.inheritDefaultEnv)
+                (dolist (variable '("SYSTEMROOT=C:\\Windows"
+                                    "LOCALAPPDATA=C:\\L" "KEEP=k"))
+                  (should (member variable .process.env)))
+                (should-not (cl-some (lambda (variable)
+                                       (string-search "SECRET" variable))
+                                     .process.env))
+                (should (equal .filesystem.readonlyPaths
+                               (list (string-replace "/" "\\" dir) (native "project/.git"))))
+                ;; The project, and the private directories.
+                (should (= 3 (length .filesystem.readwritePaths)))
+                (should (member (native "project") .filesystem.readwritePaths))
+                (should (eq t .ui.disable))
+                (should (equal .network.egress.default "deny"))))
+            (should-error (quicksand-wrap 'tool '("tool.cmd")
+                                          :project project))))
+      (delete-directory dir t))))
+
 (provide 'quicksand-test)
 ;;; quicksand-test.el ends here
