@@ -396,7 +396,7 @@ installed, as far as this is evident."
                      (not (quicksand--holds-home-p path)))
            collect path))
 
-(defun quicksand--project-path (file project)
+(defun quicksand-project-path (file project)
   "Return the name of FILE in PROJECT, or nil if it is not there.
 That is, if symbolic links lead elsewhere: the project's files are not
 to be trusted."
@@ -425,7 +425,7 @@ be nil.  With CREATE, create the directories that PATHS says to."
      ((or `(project ,_) `(option ,_))
       (when-let* ((file (if (eq (car path) 'project)
                             (and project
-                                 (quicksand--project-path
+                                 (quicksand-project-path
                                   (cadr path) project))
                           (cadr (member (cadr path) command)))))
         (when (and create (not (file-exists-p file)))
